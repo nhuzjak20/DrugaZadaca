@@ -9,6 +9,10 @@ const SUBTITLE_FONT_SIZE = 18;
 const TITLE_SUBTITLE_SPACING = 10;
 const GAME_OVER_FONT_SIZE = 40;
 const GAME_OVER_COLOR = "rgb(255, 255, 0)";
+const WIN_FONT_SIZE = 40;
+const WIN_COLOR = "rgb(0, 255, 0)";
+const WIN_SUBTITLE_FONT_SIZE = 18;
+const WIN_SUBTITLE_SPACING = 10;
 const SCORE_FONT_SIZE = 16;
 const SCORE_OFFSET_LEFT = 20;
 const HIGH_SCORE_OFFSET_RIGHT = 100;
@@ -280,6 +284,10 @@ function updateGame(dt) {
         bounceOffWalls();
         bounceOffPaddle();
         hitBricks();
+        if (bricks.length === 0) {
+            state = "won";
+            return;
+        }
         if (ball.y > canvas.height) {
             state = "over";
             return;
@@ -336,6 +344,20 @@ function drawScores() {
     ctx.textAlign = "right";
     ctx.fillText(`High score: ${highScore}`, canvas.width - HIGH_SCORE_OFFSET_RIGHT, SCORE_OFFSET_TOP);
 }
+function drawWin() {
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    ctx.textAlign = "center";
+    ctx.fillStyle = WIN_COLOR;
+    ctx.font = `bold ${WIN_FONT_SIZE}px ${FONT_FAMILY}`;
+    ctx.textBaseline = "middle";
+    ctx.fillText("YOU WIN!", centerX, centerY);
+    const titleBottom = centerY + WIN_FONT_SIZE / 2;
+    ctx.fillStyle = TEXT_COLOR;
+    ctx.font = `bold ${WIN_SUBTITLE_FONT_SIZE}px ${FONT_FAMILY}`;
+    ctx.textBaseline = "top";
+    ctx.fillText(`Final score: ${score}`, centerX, titleBottom + WIN_SUBTITLE_SPACING);
+}
 function drawGameOver() {
     ctx.fillStyle = GAME_OVER_COLOR;
     ctx.font = `bold ${GAME_OVER_FONT_SIZE}px ${FONT_FAMILY}`;
@@ -353,6 +375,9 @@ function draw() {
         drawScores();
         if (state === "over") {
             drawGameOver();
+        }
+        else if (state === "won") {
+            drawWin();
         }
     }
 }
