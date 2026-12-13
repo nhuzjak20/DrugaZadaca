@@ -10,6 +10,7 @@ const TITLE_SUBTITLE_SPACING = 10;
 
 const BRICK_ROWS = 5;
 const BRICK_COLUMNS = 10;
+const BRICK_COUNT = BRICK_ROWS * BRICK_COLUMNS;
 const BRICK_HEIGHT = 20;
 const BRICK_SPACING_X = 30;
 const BRICK_SPACING_Y = 15;
@@ -25,15 +26,33 @@ const BRICK_ROW_COLORS = [
 
 const BALL_SIZE = 10;
 const BALL_COLOR = "rgb(230, 230, 230)";
+const BALL_INITIAL_SPEED = 300; // inicijalna brzina
+const BALL_LAUNCH_ANGLE_DEG = 45;
+const BALL_CORNER_SPEED_FACTOR = 1.1; // udarac kutktka
+const BALL_MAX_SPEED = 600; // pikseli po sekundi
 
 const PADDLE_WIDTH = 120;
 const PADDLE_HEIGHT = 15;
 const PADDLE_BOTTOM_MARGIN = 10;
 const PADDLE_COLOR = "rgb(230, 230, 230)";
+const PADDLE_SPEED = 500; // brzina igraca piksela po seskundi
 
-type GameState = "start" | "playing";
+const MAX_FRAME_TIME = 0.05; // sekunde, da se izbjegnu skokvi ako je tab u pozadini
 
-class Brick {
+type GameState = "start" | "playing" | "over";
+
+interface Rect {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+function intersects(a: Rect, b: Rect): boolean {
+    return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+class Brick implements Rect {
     x = 0;
     y = 0;
     width = 0;
@@ -57,11 +76,16 @@ class Brick {
     }
 }
 
-class Paddle {
+class Paddle implements Rect {
     x = 0;
     y = 0;
     readonly width = PADDLE_WIDTH;
     readonly height = PADDLE_HEIGHT;
+
+    update(dt: number, direction: number, minX: number, maxX: number): void {
+        this.x += direction * PADDLE_SPEED * dt;
+        this.x = Math.max(minX, Math.min(this.x, maxX - this.width));
+    }
 
     draw(ctx: CanvasRenderingContext2D): void {
         ctx.fillStyle = PADDLE_COLOR;
@@ -69,10 +93,54 @@ class Paddle {
     }
 }
 
-class Ball {
+/*
+klasa za lopticu, ima getere i metode za promjenu brzine u polozaja
+ */
+class Ball implements Rect {
     x = 0;
     y = 0;
+    vx = 0;
+    vy = 0;
     readonly size = BALL_SIZE;
+
+    get width(): number {
+        return this.size;
+    }
+
+    get height(): number {
+        return this.size;
+    }
+
+    get centerX(): number {
+        return this.x + this.size / 2;
+    }
+
+    get centerY(): number {
+        return this.y + this.size / 2;
+    }
+
+    get speed(): number {
+        return Math.hypot(this.vx, this.vy);
+    }
+
+    launch(): void {
+        const angle = (BALL_LAUNCH_ANGLE_DEG * Math.PI) / 180;
+        const horizontalDirection = Math.random() < 0.5 ? -1 : 1;
+        this.vx = horizontalDirection * BALL_INITIAL_SPEED * Math.cos(angle);
+        this.vy = -BALL_INITIAL_SPEED * Math.sin(angle);
+    }
+
+    speedUp(factor: number): void {
+        const newSpeed = Math.min(this.speed * factor, BALL_MAX_SPEED);
+        const scale = newSpeed / this.speed;
+        this.vx *= scale;
+        this.vy *= scale;
+    }
+
+    update(dt: number): void {
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+    }
 
     draw(ctx: CanvasRenderingContext2D): void {
         ctx.fillStyle = BALL_COLOR;
@@ -88,12 +156,15 @@ let bricks: Brick[] = [];
 const paddle = new Paddle();
 const ball = new Ball();
 
+let leftPressed = false;
+let rightPressed = false;
+
 function createBricks(): Brick[] {
     const result: Brick[] = [];
-    for (let row = 0; row < BRICK_ROWS; row++) {
-        for (let column = 0; column < BRICK_COLUMNS; column++) {
-            result.push(new Brick(row, column, BRICK_ROW_COLORS[row]));
-        }
+    for (let i = 0; i < BRICK_COUNT; i++) {
+        const row = Math.floor(i / BRICK_COLUMNS);
+        const column = i % BRICK_COLUMNS;
+        result.push(new Brick(row, column, BRICK_ROW_COLORS[row]));
     }
     return result;
 }
@@ -111,15 +182,109 @@ function resetPaddleAndBall(): void {
     paddle.x = (canvas.width - paddle.width) / 2;
     paddle.y = canvas.height - BORDER_WIDTH - PADDLE_BOTTOM_MARGIN - paddle.height;
 
-    ball.x = (canvas.width - ball.size) / 2;
-    ball.y = paddle.y - ball.size - 1;
+    ball.x = paddle.x + (paddle.width - ball.size) / 2;
+    ball.y = paddle.y - ball.size;
 }
 
 function initGame(): void {
     bricks = createBricks();
     layoutBricks();
     resetPaddleAndBall();
+    ball.launch();
     state = "playing";
+}
+
+function bounceOffWalls(): void {
+    const left = BORDER_WIDTH;
+    const right = canvas.width - BORDER_WIDTH;
+    const top = BORDER_WIDTH;
+
+    if (ball.x < left) {
+        ball.x = left;
+        ball.vx = Math.abs(ball.vx);
+    } else if (ball.x + ball.size > right) {
+        ball.x = right - ball.size;
+        ball.vx = -Math.abs(ball.vx);
+    }
+
+    if (ball.y < top) {
+        ball.y = top;
+        ball.vy = Math.abs(ball.vy);
+    }
+}
+
+function bounceOffPaddle(): void {
+    if (ball.vy > 0 && intersects(ball, paddle)) {
+        ball.y = paddle.y - ball.size;
+        ball.vy = -Math.abs(ball.vy);
+    }
+}
+
+function hitBricks(): void {
+    const index = bricks.findIndex((brick) => intersects(ball, brick));
+    if (index === -1) {
+        return;
+    }
+    const brick = bricks[index];
+
+    const withinX = ball.centerX >= brick.x && ball.centerX <= brick.x + brick.width;
+    const withinY = ball.centerY >= brick.y && ball.centerY <= brick.y + brick.height;
+    const ballIsLeft = ball.centerX < brick.x + brick.width / 2;
+    const ballIsAbove = ball.centerY < brick.y + brick.height / 2;
+
+    if (!withinX && !withinY) {
+        // udarac kuta, promjeni smjer i brzinu
+        ball.vx = ballIsLeft ? -Math.abs(ball.vx) : Math.abs(ball.vx);
+        ball.vy = ballIsAbove ? -Math.abs(ball.vy) : Math.abs(ball.vy);
+        ball.speedUp(BALL_CORNER_SPEED_FACTOR);
+    } else if (withinY && !withinX) {
+        //lijevo desno
+        ball.vx = ballIsLeft ? -Math.abs(ball.vx) : Math.abs(ball.vx);
+    } else {
+        //gore dolje
+        ball.vy = ballIsAbove ? -Math.abs(ball.vy) : Math.abs(ball.vy);
+    }
+
+    bricks.splice(index, 1);
+}
+
+function updateGame(dt: number): void {
+    //micanje u malim inkrementima
+    const steps = Math.max(1, Math.ceil((ball.speed * dt) / (BALL_SIZE / 2)));
+    const stepDt = dt / steps;
+    const paddleDirection = (rightPressed ? 1 : 0) - (leftPressed ? 1 : 0);
+
+    for (let i = 0; i < steps; i++) {
+        paddle.update(stepDt, paddleDirection, BORDER_WIDTH, canvas.width - BORDER_WIDTH);
+        ball.update(stepDt);
+        bounceOffWalls();
+        bounceOffPaddle();
+        hitBricks();
+
+        if (ball.y > canvas.height) {
+            state = "over";
+            return;
+        }
+    }
+}
+
+let lastFrameTime = 0;
+
+function gameLoop(time: number): void {
+    const dt = Math.min((time - lastFrameTime) / 1000, MAX_FRAME_TIME);
+    lastFrameTime = time;
+
+    updateGame(dt);
+    draw();
+
+    if (state === "playing") {
+        requestAnimationFrame(gameLoop);
+    }
+}
+
+function startLoop(): void {
+    lastFrameTime = performance.now();
+    requestAnimationFrame(gameLoop);
 }
 
 function drawBackground(): void {
@@ -170,30 +335,40 @@ function draw(): void {
     }
 }
 
-function resizeCanvas(): void {
+function setCanvasSize(): void {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
-    if (state === "playing") {
-        layoutBricks();
-        resetPaddleAndBall();
-    }
-    draw();
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-    if (event.code === "Space") {
+    if (event.code === "ArrowLeft") {
+        event.preventDefault();
+        leftPressed = true;
+    } else if (event.code === "ArrowRight") {
+        event.preventDefault();
+        rightPressed = true;
+    } else if (event.code === "Space") {
         event.preventDefault();
         if (state === "start") {
             initGame();
-            draw();
+            startLoop();
         }
     }
 }
 
+function onKeyUp(event: KeyboardEvent): void {
+    if (event.code === "ArrowLeft") {
+        leftPressed = false;
+    } else if (event.code === "ArrowRight") {
+        rightPressed = false;
+    }
+}
+
 function startGame(): void {
-    window.addEventListener("resize", resizeCanvas);
+    setCanvasSize();
     window.addEventListener("keydown", onKeyDown);
-    resizeCanvas();
+    window.addEventListener("keyup", onKeyUp);
+    draw();
 }
 
 window.addEventListener("load", startGame);
