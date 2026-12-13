@@ -10,6 +10,13 @@ const TITLE_SUBTITLE_SPACING = 10;
 const GAME_OVER_FONT_SIZE = 40;
 const GAME_OVER_COLOR = "rgb(255, 255, 0)";
 
+const SCORE_FONT_SIZE = 16;
+const SCORE_OFFSET_LEFT = 20;
+const HIGH_SCORE_OFFSET_RIGHT = 100;
+const SCORE_OFFSET_TOP = 20;
+const POINTS_PER_BRICK = 1;
+const HIGH_SCORE_STORAGE_KEY = "breakout-high-score";
+
 const BRICK_ROWS = 5;
 const BRICK_COLUMNS = 10;
 const BRICK_COUNT = BRICK_ROWS * BRICK_COLUMNS;
@@ -158,6 +165,22 @@ let bricks: Brick[] = [];
 const paddle = new Paddle();
 const ball = new Ball();
 
+let score = 0;
+let highScore = loadHighScore();
+
+function loadHighScore(): number {
+    const stored = Number(localStorage.getItem(HIGH_SCORE_STORAGE_KEY));
+    return Number.isFinite(stored) ? stored : 0;
+}
+
+function addScore(points: number): void {
+    score += points;
+    if (score > highScore) {
+        highScore = score;
+        localStorage.setItem(HIGH_SCORE_STORAGE_KEY, String(highScore));
+    }
+}
+
 let leftPressed = false;
 let rightPressed = false;
 
@@ -193,6 +216,7 @@ function initGame(): void {
     layoutBricks();
     resetPaddleAndBall();
     ball.launch();
+    score = 0;
     state = "playing";
 }
 
@@ -248,6 +272,7 @@ function hitBricks(): void {
     }
 
     bricks.splice(index, 1);
+    addScore(POINTS_PER_BRICK);
 }
 
 function updateGame(dt: number): void {
@@ -328,6 +353,18 @@ function drawGame(): void {
     ball.draw(ctx);
 }
 
+function drawScores(): void {
+    ctx.fillStyle = TEXT_COLOR;
+    ctx.font = `${SCORE_FONT_SIZE}px ${FONT_FAMILY}`;
+    ctx.textBaseline = "top";
+
+    ctx.textAlign = "left";
+    ctx.fillText(`Score: ${score}`, SCORE_OFFSET_LEFT, SCORE_OFFSET_TOP);
+
+    ctx.textAlign = "right";
+    ctx.fillText(`High score: ${highScore}`, canvas.width - HIGH_SCORE_OFFSET_RIGHT, SCORE_OFFSET_TOP);
+}
+
 function drawGameOver(): void {
     ctx.fillStyle = GAME_OVER_COLOR;
     ctx.font = `bold ${GAME_OVER_FONT_SIZE}px ${FONT_FAMILY}`;
@@ -342,6 +379,7 @@ function draw(): void {
         drawStartScreen();
     } else {
         drawGame();
+        drawScores();
         if (state === "over") {
             drawGameOver();
         }
