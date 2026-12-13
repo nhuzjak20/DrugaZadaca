@@ -7,6 +7,8 @@ const FONT_FAMILY = "Helvetica, Verdana, sans-serif";
 const TITLE_FONT_SIZE = 36;
 const SUBTITLE_FONT_SIZE = 18;
 const TITLE_SUBTITLE_SPACING = 10;
+const GAME_OVER_FONT_SIZE = 40;
+const GAME_OVER_COLOR = "rgb(255, 255, 0)";
 
 const BRICK_ROWS = 5;
 const BRICK_COLUMNS = 10;
@@ -326,12 +328,23 @@ function drawGame(): void {
     ball.draw(ctx);
 }
 
+function drawGameOver(): void {
+    ctx.fillStyle = GAME_OVER_COLOR;
+    ctx.font = `bold ${GAME_OVER_FONT_SIZE}px ${FONT_FAMILY}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2);
+}
+
 function draw(): void {
     drawBackground();
     if (state === "start") {
         drawStartScreen();
     } else {
         drawGame();
+        if (state === "over") {
+            drawGameOver();
+        }
     }
 }
 
