@@ -24,14 +24,16 @@ const BRICK_SPACING_Y = 15;
 const BRICK_AREA_SIDE_MARGIN = 20;
 const BRICK_AREA_TOP = 60;
 const BRICK_ROW_COLORS = [
-    "rgb(153, 51, 0)",
-    "rgb(255, 0, 0)",
-    "rgb(255, 153, 204)",
-    "rgb(0, 255, 0)",
-    "rgb(255, 255, 153)",
+    [153, 51, 0],
+    [255, 0, 0],
+    [255, 153, 204],
+    [0, 255, 0],
+    [255, 255, 153],
 ];
+const BRICK_BEVEL = 3;
 const BALL_SIZE = 10;
-const BALL_COLOR = "rgb(230, 230, 230)";
+const BALL_COLOR = [230, 230, 230];
+const BALL_BEVEL = 2;
 const BALL_INITIAL_SPEED = 300; // inicijalna brzina
 const BALL_LAUNCH_ANGLE_DEG = 45;
 const BALL_CORNER_SPEED_FACTOR = 1.1; // udarac kutktka
@@ -39,11 +41,52 @@ const BALL_MAX_SPEED = 600; // pikseli po sekundi
 const PADDLE_WIDTH = 120;
 const PADDLE_HEIGHT = 15;
 const PADDLE_BOTTOM_MARGIN = 10;
-const PADDLE_COLOR = "rgb(230, 230, 230)";
+const PADDLE_COLOR = [230, 230, 230];
+const PADDLE_BEVEL = 3;
+const BEVEL_LIGHTEN = 0.6; // how far the lit edges move towards white
+const BEVEL_DARKEN = 0.45; // how much of the colour the shaded edges keep
 const PADDLE_SPEED = 500; // brzina igraca piksela po seskundi
 const MAX_FRAME_TIME = 0.05; // sekunde, da se izbjegnu skokvi ako je tab u pozadini
 function intersects(a, b) {
     return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+function toCss([r, g, b]) {
+    return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+}
+function lighten(color, amount) {
+    return color.map((c) => c + (255 - c) * amount);
+}
+function darken(color, keep) {
+    return color.map((c) => c * keep);
+}
+function fillPolygon(ctx, color, points) {
+    ctx.fillStyle = toCss(color);
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i][0], points[i][1]);
+    }
+    ctx.closePath();
+    ctx.fill();
+}
+// Draws a rectangle with a bevelled edge: light from the top-left,
+// shadow on the bottom-right, which gives it a raised 3D look.
+function drawBeveledRect(ctx, x, y, width, height, color, bevel) {
+    const b = Math.min(bevel, width / 2, height / 2);
+    const right = x + width;
+    const bottom = y + height;
+    const light = lighten(color, BEVEL_LIGHTEN);
+    const dark = darken(color, BEVEL_DARKEN);
+    ctx.fillStyle = toCss(color);
+    ctx.fillRect(x, y, width, height);
+    // Top edge
+    fillPolygon(ctx, light, [[x, y], [right, y], [right - b, y + b], [x + b, y + b]]);
+    // Left edge
+    fillPolygon(ctx, light, [[x, y], [x + b, y + b], [x + b, bottom - b], [x, bottom]]);
+    // Bottom edge
+    fillPolygon(ctx, dark, [[x, bottom], [x + b, bottom - b], [right - b, bottom - b], [right, bottom]]);
+    // Right edge
+    fillPolygon(ctx, dark, [[right, y], [right, bottom], [right - b, bottom - b], [right - b, y + b]]);
 }
 class Brick {
     constructor(row, column, color) {
@@ -61,8 +104,7 @@ class Brick {
         this.y = BORDER_WIDTH + BRICK_AREA_TOP + this.row * (BRICK_HEIGHT + BRICK_SPACING_Y);
     }
     draw(ctx) {
-        ctx.fillStyle = this.color;
-        ctx.fillRect(this.x, this.y, this.width, this.height);
+        drawBeveledRect(ctx, this.x, this.y, this.width, this.height, this.color, BRICK_BEVEL);
     }
 }
 class Paddle {
@@ -77,8 +119,7 @@ class Paddle {
         this.x = Math.max(minX, Math.min(this.x, maxX - this.width));
     }
     draw(ctx) {
-        ctx.fillStyle = PADDLE_COLOR;
-        ctx.fillRect(this.x, this.y, this.width, this.height);
+        drawBeveledRect(ctx, this.x, this.y, this.width, this.height, PADDLE_COLOR, PADDLE_BEVEL);
     }
 }
 /*
@@ -124,8 +165,7 @@ class Ball {
         this.y += this.vy * dt;
     }
     draw(ctx) {
-        ctx.fillStyle = BALL_COLOR;
-        ctx.fillRect(this.x, this.y, this.size, this.size);
+        drawBeveledRect(ctx, this.x, this.y, this.size, this.size, BALL_COLOR, BALL_BEVEL);
     }
 }
 const canvas = document.getElementById("game");

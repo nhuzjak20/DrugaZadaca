@@ -25,16 +25,18 @@ const BRICK_SPACING_X = 30;
 const BRICK_SPACING_Y = 15;
 const BRICK_AREA_SIDE_MARGIN = 20;
 const BRICK_AREA_TOP = 60;
-const BRICK_ROW_COLORS = [
-    "rgb(153, 51, 0)",
-    "rgb(255, 0, 0)",
-    "rgb(255, 153, 204)",
-    "rgb(0, 255, 0)",
-    "rgb(255, 255, 153)",
+const BRICK_ROW_COLORS: RGB[] = [
+    [153, 51, 0],
+    [255, 0, 0],
+    [255, 153, 204],
+    [0, 255, 0],
+    [255, 255, 153],
 ];
+const BRICK_BEVEL = 3;
 
 const BALL_SIZE = 10;
-const BALL_COLOR = "rgb(230, 230, 230)";
+const BALL_COLOR: RGB = [230, 230, 230];
+const BALL_BEVEL = 2;
 const BALL_INITIAL_SPEED = 300; // inicijalna brzina
 const BALL_LAUNCH_ANGLE_DEG = 45;
 const BALL_CORNER_SPEED_FACTOR = 1.1; // udarac kutktka
@@ -43,12 +45,17 @@ const BALL_MAX_SPEED = 600; // pikseli po sekundi
 const PADDLE_WIDTH = 120;
 const PADDLE_HEIGHT = 15;
 const PADDLE_BOTTOM_MARGIN = 10;
-const PADDLE_COLOR = "rgb(230, 230, 230)";
+const PADDLE_COLOR: RGB = [230, 230, 230];
+const PADDLE_BEVEL = 3;
+
+const BEVEL_LIGHTEN = 0.6; // how far the lit edges move towards white
+const BEVEL_DARKEN = 0.45; // how much of the colour the shaded edges keep
 const PADDLE_SPEED = 500; // brzina igraca piksela po seskundi
 
 const MAX_FRAME_TIME = 0.05; // sekunde, da se izbjegnu skokvi ako je tab u pozadini
 
 type GameState = "start" | "playing" | "over";
+type RGB = [number, number, number];
 
 interface Rect {
     x: number;
@@ -61,6 +68,59 @@ function intersects(a: Rect, b: Rect): boolean {
     return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+function toCss([r, g, b]: RGB): string {
+    return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+}
+
+function lighten(color: RGB, amount: number): RGB {
+    return color.map((c) => c + (255 - c) * amount) as RGB;
+}
+
+function darken(color: RGB, keep: number): RGB {
+    return color.map((c) => c * keep) as RGB;
+}
+
+function fillPolygon(ctx: CanvasRenderingContext2D, color: RGB, points: [number, number][]): void {
+    ctx.fillStyle = toCss(color);
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i][0], points[i][1]);
+    }
+    ctx.closePath();
+    ctx.fill();
+}
+
+// Draws a rectangle with a bevelled edge: light from the top-left,
+// shadow on the bottom-right, which gives it a raised 3D look.
+function drawBeveledRect(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    color: RGB,
+    bevel: number
+): void {
+    const b = Math.min(bevel, width / 2, height / 2);
+    const right = x + width;
+    const bottom = y + height;
+    const light = lighten(color, BEVEL_LIGHTEN);
+    const dark = darken(color, BEVEL_DARKEN);
+
+    ctx.fillStyle = toCss(color);
+    ctx.fillRect(x, y, width, height);
+
+    // Top edge
+    fillPolygon(ctx, light, [[x, y], [right, y], [right - b, y + b], [x + b, y + b]]);
+    // Left edge
+    fillPolygon(ctx, light, [[x, y], [x + b, y + b], [x + b, bottom - b], [x, bottom]]);
+    // Bottom edge
+    fillPolygon(ctx, dark, [[x, bottom], [x + b, bottom - b], [right - b, bottom - b], [right, bottom]]);
+    // Right edge
+    fillPolygon(ctx, dark, [[right, y], [right, bottom], [right - b, bottom - b], [right - b, y + b]]);
+}
+
 class Brick implements Rect {
     x = 0;
     y = 0;
@@ -70,7 +130,7 @@ class Brick implements Rect {
     constructor(
         public readonly row: number,
         public readonly column: number,
-        public readonly color: string
+        public readonly color: RGB
     ) {}
 
     layout(brickWidth: number): void {
@@ -80,8 +140,7 @@ class Brick implements Rect {
     }
 
     draw(ctx: CanvasRenderingContext2D): void {
-        ctx.fillStyle = this.color;
-        ctx.fillRect(this.x, this.y, this.width, this.height);
+        drawBeveledRect(ctx, this.x, this.y, this.width, this.height, this.color, BRICK_BEVEL);
     }
 }
 
@@ -97,8 +156,7 @@ class Paddle implements Rect {
     }
 
     draw(ctx: CanvasRenderingContext2D): void {
-        ctx.fillStyle = PADDLE_COLOR;
-        ctx.fillRect(this.x, this.y, this.width, this.height);
+        drawBeveledRect(ctx, this.x, this.y, this.width, this.height, PADDLE_COLOR, PADDLE_BEVEL);
     }
 }
 
@@ -152,8 +210,7 @@ class Ball implements Rect {
     }
 
     draw(ctx: CanvasRenderingContext2D): void {
-        ctx.fillStyle = BALL_COLOR;
-        ctx.fillRect(this.x, this.y, this.size, this.size);
+        drawBeveledRect(ctx, this.x, this.y, this.size, this.size, BALL_COLOR, BALL_BEVEL);
     }
 }
 
